@@ -10,17 +10,21 @@ Em vez de fazer o usuário esperar na requisição HTTP, a API **enfileira** um 
 Um **worker**, em outro processo, pega o job e executa em segundo plano.
 
 ```
-Cliente --HTTP--> API (Queue / produtor) --grava--> Redis <--lê-- Worker (consumidor) --executa--> handler
+Cliente --HTTP--> API (produtor) --grava--> Redis <--lê-- Worker (consumidor) --executa--> handler
 ```
 
-- **Queue** (`src/queues/`): adiciona e consulta jobs. Não processa nada.
+- **Produtor** (`src/routes.ts`): as rotas da API enfileiram jobs e consultam o estado deles. Não processam nada.
 - **Redis**: armazena os jobs e seus estados. É o que conecta API e worker.
-- **Worker** (`src/workers/`): escuta a fila e executa o handler.
-- **Handler** (`src/jobs/`): a lógica do job. Retornar = sucesso; lançar erro = falha.
+- **Consumidor** (`src/worker.ts`): escuta as filas e executa o handler de cada job. Retornar = sucesso; lançar erro = falha.
 
-Na API, `src/queues/index.ts` cria as filas uma única vez, `src/app.ts` monta o Express,
-`src/routes.ts` é a raiz das rotas (cada prefixo aponta para seu arquivo em `src/routes/`)
-e `src/server.ts` só sobe o servidor.
+```
+src/
+  queues.ts        # conexão com o Redis e as filas (email, calc) com suas opções
+  routes.ts        # produtor: rotas que enfileiram e consultam jobs + painel
+  server.ts        # sobe o Express
+  worker.ts        # consumidor: handlers das filas, logs e graceful shutdown
+  threads/         # WorkerPool (worker_threads) usado pelo cálculo
+```
 
 ## Duas filas, dois tipos de trabalho
 
@@ -56,14 +60,14 @@ add() --> waiting --> active --> completed
 
 | Conceito | Onde | O que faz |
 |---|---|---|
-| `attempts: 3` | `emailQueue.ts` | Tenta até 3 vezes antes de desistir |
-| `backoff exponential` | `emailQueue.ts` | Espera 1s, 2s, 4s... entre tentativas |
-| `removeOnComplete/Fail` | `emailQueue.ts` | Evita o Redis crescer para sempre |
+| `attempts: 3` | `queues.ts` | Tenta até 3 vezes antes de desistir |
+| `backoff exponential` | `queues.ts` | Espera 1s, 2s, 4s... entre tentativas |
+| `removeOnComplete/Fail` | `queues.ts` | Evita o Redis crescer para sempre |
 | `delay` / `priority` | `POST /jobs/email` | Agenda para depois / fura a fila (1 = mais prioritário) |
-| `concurrency` | `emailWorker.ts`, `calcWorker.ts` | Quantos jobs o processo pega ao mesmo tempo |
-| `updateProgress` / `log` | `sendEmail.ts`, `calc.ts` | Reporta progresso e registra logs no job |
+| `concurrency` | `worker.ts` | Quantos jobs o processo pega ao mesmo tempo |
+| `updateProgress` / `log` | `worker.ts` | Reporta progresso e registra logs no job |
 | `WorkerPool` | `src/threads/` | Executa CPU pesado em threads sem travar o processo |
-| Graceful shutdown | `src/workers/index.ts` | Ctrl+C espera os jobs ativos terminarem e depois encerra as threads |
+| Graceful shutdown | `worker.ts` | Ctrl+C espera os jobs ativos terminarem e depois encerra as threads |
 
 O handler de e-mail falha em ~30% das vezes de propósito, para você ver o retry acontecendo nos logs do worker.
 
@@ -104,5 +108,5 @@ As duas filas têm as mesmas rotas, trocando `email` por `calc`:
 3. Mude `concurrency` para 1 e compare o tempo do bulk.
 4. Dê Ctrl+C no worker no meio de um job e observe o graceful shutdown.
 5. Envie `POST /jobs/calc/bulk` e acompanhe os logs `[pool]`: 4 jobs `active`, só 2 rodando nas threads.
-6. Mude `POOL_SIZE` em `calcWorker.ts` e compare o tempo total do bulk.
+6. Mude o tamanho do pool em `worker.ts` e compare o tempo total do bulk.
 # queue-nodejs
