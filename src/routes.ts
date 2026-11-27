@@ -8,11 +8,8 @@ import { calcQueue, emailQueue, queues } from "./queues";
 // Quem processa é o worker (src/worker.ts), em outro processo.
 export const routes = Router();
 
-const DEFAULT_DURATION_MS = 5_000;
-
-// Ausente ou inválido (NaN, 0, negativo) usa o padrão.
 const parseDuration = (value: unknown) =>
-  Number(value) > 0 ? Number(value) : DEFAULT_DURATION_MS;
+  Number(value) > 0 ? Number(value) : 5_000;
 
 // ---------- E-mail ----------
 

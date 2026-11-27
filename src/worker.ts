@@ -1,11 +1,19 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { Worker, type Job } from "bullmq";
-import { calcQueue, connection, emailQueue, type CalcData, type CalcResult, type EmailData, type EmailResult } from "./queues";
+import {
+  calcQueue,
+  connection,
+  emailQueue,
+  type CalcData,
+  type CalcResult,
+  type EmailData,
+  type EmailResult,
+} from "./queues";
 import { WorkerPool } from "./threads/worker-pool";
 
 /**
- * Lado CONSUMIDOR: fica escutando as filas no Redis, pega jobs em espera,
+ * Lado CONSUMIDOR (roda dentro do mesmo processo da API, importado pelo server.ts): fica escutando as filas no Redis, pega jobs em espera,
  * executa o handler e grava o resultado. Rode quantos processos quiser:
  * o Redis garante que cada job é entregue a um único worker por vez.
  *
@@ -21,7 +29,9 @@ const emailWorker = new Worker<EmailData, EmailResult>(
   emailQueue.name,
   async (job) => {
     const { to, subject } = job.data;
-    await job.log(`Tentativa ${job.attemptsMade + 1} de enviar "${subject}" para ${to}`);
+    await job.log(
+      `Tentativa ${job.attemptsMade + 1} de enviar "${subject}" para ${to}`,
+    );
 
     // Simula o envio em etapas, reportando progresso (0-100).
     for (let step = 1; step <= 4; step++) {
@@ -44,7 +54,10 @@ const emailWorker = new Worker<EmailData, EmailResult>(
 // Se o cálculo rodasse aqui, travaria o event loop e o worker nem conseguiria
 // renovar o lock do job no Redis. Por isso vai para o WorkerPool (worker_threads).
 // Rodando com tsx o arquivo é .ts; depois do build (dist/) é .js
-const threadFile = path.resolve(__dirname, `threads/calc.thread${path.extname(__filename)}`);
+const threadFile = path.resolve(
+  __dirname,
+  `threads/calc.thread${path.extname(__filename)}`,
+);
 const pool = new WorkerPool<CalcData, CalcResult>(threadFile, 2);
 
 // concurrency 4 > 2 threads de propósito: 4 jobs ficam "active",
@@ -52,9 +65,13 @@ const pool = new WorkerPool<CalcData, CalcResult>(threadFile, 2);
 const calcWorker = new Worker<CalcData, CalcResult>(
   calcQueue.name,
   async (job) => {
-    await job.log(`Enviando ${job.data.durationMs}ms de cálculo para o pool de threads`);
+    await job.log(
+      `Enviando ${job.data.durationMs}ms de cálculo para o pool de threads`,
+    );
     const result = await pool.run(job.data);
-    await job.log(`Calculado na thread ${result.threadId}: ${result.iterations} iterações`);
+    await job.log(
+      `Calculado na thread ${result.threadId}: ${result.iterations} iterações`,
+    );
     return result;
   },
   { connection, concurrency: 4 },
@@ -67,10 +84,14 @@ for (const worker of [emailWorker, calcWorker] as Worker[]) {
   const attemptsOf = (job: Job) => job.opts.attempts ?? 1;
 
   worker.on("active", (job) => {
-    console.log(`${tag} [active]    job ${job.id} (tentativa ${job.attemptsMade + 1}/${attemptsOf(job)})`);
+    console.log(
+      `${tag} [active]    job ${job.id} (tentativa ${job.attemptsMade + 1}/${attemptsOf(job)})`,
+    );
   });
   worker.on("progress", (job, progress) => {
-    console.log(`${tag} [progress]  job ${job.id}: ${JSON.stringify(progress)}%`);
+    console.log(
+      `${tag} [progress]  job ${job.id}: ${JSON.stringify(progress)}%`,
+    );
   });
   worker.on("completed", (job, result) => {
     console.log(`${tag} [completed] job ${job.id}: ${JSON.stringify(result)}`);
@@ -88,16 +109,11 @@ for (const worker of [emailWorker, calcWorker] as Worker[]) {
   console.log(`${tag} escutando a fila...`);
 }
 
-// ---------- Graceful shutdown ----------
+// ---------- Encerramento ----------
 
-// Ctrl+C: para de pegar jobs novos, espera os que estão em andamento
-// terminarem e depois encerra as threads.
-async function shutdown(signal: string) {
-  console.log(`\n${signal} recebido, encerrando workers...`);
+// Para de pegar jobs novos, espera os que estão em andamento terminarem
+// e depois encerra as threads. Chamado pelo server.ts no Ctrl+C.
+export async function closeWorkers() {
   await Promise.all([emailWorker.close(), calcWorker.close()]);
   await pool.close();
-  process.exit(0);
 }
-
-process.on("SIGINT", () => void shutdown("SIGINT"));
-process.on("SIGTERM", () => void shutdown("SIGTERM"));

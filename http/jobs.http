@@ -111,7 +111,7 @@ POST {{baseUrl}}/jobs/calc/bulk
 Content-Type: application/json
 
 {
-  "count": 6,
+  "count": 100,
   "durationMs": 3000
 }
 

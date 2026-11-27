@@ -7,7 +7,7 @@ Usa também o `WorkerPool` (worker_threads) do projeto [worker-nodejs](https://g
 
 Algumas tarefas são lentas ou instáveis (enviar e-mail, gerar relatório, chamar API externa).
 Em vez de fazer o usuário esperar na requisição HTTP, a API **enfileira** um job e responde na hora (`202 Accepted`).
-Um **worker**, em outro processo, pega o job e executa em segundo plano.
+Um **worker** pega o job e executa em segundo plano. Aqui ele roda **no mesmo processo** da API (o `server.ts` importa o `worker.ts`), mas os dois continuam se falando só pelo Redis.
 
 ```
 Cliente --HTTP--> API (produtor) --grava--> Redis <--lê-- Worker (consumidor) --executa--> handler
@@ -21,8 +21,8 @@ Cliente --HTTP--> API (produtor) --grava--> Redis <--lê-- Worker (consumidor) -
 src/
   queues.ts        # conexão com o Redis e as filas (email, calc) com suas opções
   routes.ts        # produtor: rotas que enfileiram e consultam jobs + painel
-  server.ts        # sobe o Express
-  worker.ts        # consumidor: handlers das filas, logs e graceful shutdown
+  server.ts        # sobe o Express e os workers (um processo só) + graceful shutdown
+  worker.ts        # consumidor: handlers das filas e logs
   threads/         # WorkerPool (worker_threads) usado pelo cálculo
 ```
 
@@ -67,7 +67,7 @@ add() --> waiting --> active --> completed
 | `concurrency` | `worker.ts` | Quantos jobs o processo pega ao mesmo tempo |
 | `updateProgress` / `log` | `worker.ts` | Reporta progresso e registra logs no job |
 | `WorkerPool` | `src/threads/` | Executa CPU pesado em threads sem travar o processo |
-| Graceful shutdown | `worker.ts` | Ctrl+C espera os jobs ativos terminarem e depois encerra as threads |
+| Graceful shutdown | `server.ts` | Ctrl+C espera os jobs ativos terminarem e depois encerra as threads |
 
 O handler de e-mail falha em ~30% das vezes de propósito, para você ver o retry acontecendo nos logs do worker.
 
@@ -79,8 +79,7 @@ Requisitos: Node 20+ e Docker.
 docker compose up -d      # sobe o Redis
 npm install
 
-npm run dev:api           # terminal 1
-npm run dev:worker        # terminal 2 (pode abrir mais de um!)
+npm run dev               # API + workers no mesmo processo
 ```
 
 Painel visual das filas: http://localhost:3000/admin/queues
@@ -103,10 +102,10 @@ As duas filas têm as mesmas rotas, trocando `email` por `calc`:
 
 ## Experimentos sugeridos
 
-1. Pare o worker, enfileire jobs e veja eles acumularem em `waiting`. Suba o worker: ele processa tudo.
-2. Abra dois workers e envie um bulk: os jobs se dividem entre eles, nenhum é processado duas vezes.
+1. Envie um bulk de e-mails e veja no painel os jobs passando de `waiting` para `active` e `completed`.
+2. Salve um arquivo no meio de um cálculo longo (`durationMs: 30000`): o `tsx watch` reinicia o processo e o job volta como stalled depois de ~30s.
 3. Mude `concurrency` para 1 e compare o tempo do bulk.
-4. Dê Ctrl+C no worker no meio de um job e observe o graceful shutdown.
+4. Dê Ctrl+C no meio de um job e observe o graceful shutdown.
 5. Envie `POST /jobs/calc/bulk` e acompanhe os logs `[pool]`: 4 jobs `active`, só 2 rodando nas threads.
 6. Mude o tamanho do pool em `worker.ts` e compare o tempo total do bulk.
 # queue-nodejs
