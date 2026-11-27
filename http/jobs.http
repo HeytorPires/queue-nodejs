@@ -1,0 +1,140 @@
+@baseUrl = http://localhost:3000
+@jobId = 1
+
+# ============================================================
+# POST /jobs/email — enfileira um e-mail (I/O, roda direto no worker)
+# ============================================================
+
+### Simples
+# @name createEmail
+POST {{baseUrl}}/jobs/email
+Content-Type: application/json
+
+{
+  "to": "a@b.com",
+  "subject": "Olá"
+}
+
+### Com delay de 10s (fica em "delayed")
+POST {{baseUrl}}/jobs/email
+Content-Type: application/json
+
+{
+  "to": "a@b.com",
+  "subject": "Depois",
+  "delay": 10000
+}
+
+### Com prioridade (1 = mais prioritário)
+POST {{baseUrl}}/jobs/email
+Content-Type: application/json
+
+{
+  "to": "vip@b.com",
+  "subject": "Urgente",
+  "priority": 1
+}
+
+### Erro de validação (400)
+POST {{baseUrl}}/jobs/email
+Content-Type: application/json
+
+{}
+
+# ============================================================
+# POST /jobs/email/bulk — enfileira vários e-mails de uma vez
+# ============================================================
+
+### 20 e-mails (veja a concorrência no log do worker)
+POST {{baseUrl}}/jobs/email/bulk
+Content-Type: application/json
+
+{
+  "count": 20
+}
+
+# ============================================================
+# GET /jobs/email — contagem de e-mails por estado
+# ============================================================
+
+### Contagem por estado
+GET {{baseUrl}}/jobs/email
+
+# ============================================================
+# GET /jobs/email/:id — detalhes de um e-mail
+# ============================================================
+
+### E-mail criado em "Simples" (rode ele antes)
+GET {{baseUrl}}/jobs/email/{{createEmail.response.body.jobId}}
+
+### Por id fixo (@jobId no topo)
+GET {{baseUrl}}/jobs/email/{{jobId}}
+
+### Inexistente (404)
+GET {{baseUrl}}/jobs/email/999999
+
+# ============================================================
+# POST /jobs/email/:id/retry — reprocessa um e-mail em "failed"
+# ============================================================
+
+### E-mail criado em "Simples" (409 se não estiver em "failed")
+POST {{baseUrl}}/jobs/email/{{createEmail.response.body.jobId}}/retry
+
+### Por id fixo (@jobId no topo)
+POST {{baseUrl}}/jobs/email/{{jobId}}/retry
+
+# ============================================================
+# POST /jobs/calc — enfileira um cálculo pesado (CPU, roda no WorkerPool)
+# ============================================================
+
+### Cálculo de 5s
+# @name createCalc
+POST {{baseUrl}}/jobs/calc
+Content-Type: application/json
+
+{
+  "durationMs": 5000
+}
+
+### Sem durationMs (usa o padrão de 5s)
+POST {{baseUrl}}/jobs/calc
+Content-Type: application/json
+
+{}
+
+# ============================================================
+# POST /jobs/calc/bulk — enfileira vários cálculos
+# ============================================================
+
+### 6 cálculos de 3s (4 ficam active, só 2 rodam por vez nas threads)
+POST {{baseUrl}}/jobs/calc/bulk
+Content-Type: application/json
+
+{
+  "count": 6,
+  "durationMs": 3000
+}
+
+# ============================================================
+# GET /jobs/calc — contagem de cálculos por estado
+# ============================================================
+
+### Contagem por estado
+GET {{baseUrl}}/jobs/calc
+
+# ============================================================
+# GET /jobs/calc/:id — detalhes de um cálculo
+# ============================================================
+
+### Cálculo criado em "Cálculo de 5s" (rode ele antes)
+GET {{baseUrl}}/jobs/calc/{{createCalc.response.body.jobId}}
+
+### Por id fixo (@jobId no topo)
+GET {{baseUrl}}/jobs/calc/{{jobId}}
+
+# ============================================================
+# POST /jobs/calc/:id/retry — reprocessa um cálculo em "failed"
+# ============================================================
+
+### Por id fixo (@jobId no topo)
+POST {{baseUrl}}/jobs/calc/{{jobId}}/retry
