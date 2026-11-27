@@ -8,7 +8,7 @@ export type CalcQueue = Queue<CalcJobData, CalcJobResult>;
 
 /**
  * Fila de cálculos pesados. Processada por src/workers/calcWorker.ts.
- * A instância é criada uma vez em src/app.ts.
+ * A instância é criada uma vez em src/queues/index.ts.
  */
 export const createCalcQueue = (): CalcQueue =>
   new Queue(CALC_QUEUE_NAME, {

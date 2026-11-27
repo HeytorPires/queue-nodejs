@@ -11,7 +11,7 @@ export type EmailQueue = Queue<SendEmailData, SendEmailResult>;
  * Quem processa é o Worker (src/workers/emailWorker.ts), em outro processo.
  * É uma função (e não uma instância exportada) para quem importa só o nome
  * da fila, como o worker, não abrir uma conexão com o Redis à toa.
- * A instância é criada uma vez em src/app.ts.
+ * A instância é criada uma vez em src/queues/index.ts.
  */
 export const createEmailQueue = (): EmailQueue =>
   new Queue(EMAIL_QUEUE_NAME, {

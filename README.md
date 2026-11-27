@@ -18,7 +18,7 @@ Cliente --HTTP--> API (Queue / produtor) --grava--> Redis <--lê-- Worker (consu
 - **Worker** (`src/workers/`): escuta a fila e executa o handler.
 - **Handler** (`src/jobs/`): a lógica do job. Retornar = sucesso; lançar erro = falha.
 
-Na API, `src/app.ts` cria as dependências (filas) uma única vez e monta o Express,
+Na API, `src/queues/index.ts` cria as filas uma única vez, `src/app.ts` monta o Express,
 `src/routes.ts` é a raiz das rotas (cada prefixo aponta para seu arquivo em `src/routes/`)
 e `src/server.ts` só sobe o servidor.
 
