@@ -1,7 +1,8 @@
 import express from "express";
 import { routes } from "./routes";
 import { handleShutdown } from "./shutdown";
-import { closeWorkers } from "./worker"; // importar já sobe os workers neste processo
+import "./worker"; // importa o arquivo para subir os workers neste processo
+import { closeWorkers } from "./worker";
 
 // Um processo só: a API (produtor) e os workers (consumidor) rodam juntos.
 // Mesmo assim, os dois continuam se falando só pelo Redis.
